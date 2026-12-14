@@ -45,8 +45,8 @@
 
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
 
-    <!-- KPI Summary Cards (8 Kartu: Overall, Monthly Plan Fulfillment, + 6 Tahapan) -->
-    <section class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2.5" id="kpiContainer">
+    <!-- KPI Summary Cards (9 Kartu: Overall Actual, Target of Overall, Plan Fulfillment, + 6 Tahapan) -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2.5" id="kpiContainer">
     </section>
 
     <!-- Filter Bar -->
@@ -62,7 +62,7 @@
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <!-- Filter Bulan Due Date (BARU) -->
+          <!-- Filter Bulan Due Date -->
           <div class="flex items-center gap-1.5 bg-indigo-50/70 border border-indigo-200 rounded-lg px-2.5 py-1">
             <span class="text-[11px] font-semibold text-indigo-800">Bulan Plan:</span>
             <input type="month" id="fMonth" onchange="onFilterChange()" class="text-xs bg-transparent text-indigo-900 font-medium focus:outline-none">
@@ -262,18 +262,22 @@
     }
 
     function renderKPI() {
-      const total = matrixData.length || 1;
+      const totalVariants = matrixData.length || 1;
+      const totalAllItems = matrixData.length * 6; // 768 * 6 = 4608 total item dokumen/tahapan
       const container = document.getElementById('kpiContainer');
       const currentStageFilter = document.getElementById('fStage').value;
       const selectedMonth = document.getElementById('fMonth').value; // Format YYYY-MM
 
-      // 1. Overall Actual Progress
-      const avgPct = matrixData.reduce((acc, r) => {
-        const done = STAGES.filter(s => r[s.key] === true).length;
-        return acc + (done / 6);
-      }, 0) / total * 100;
+      // 1. Overall Actual Progress (dari keseluruhan 4.608 item)
+      let totalActualDone = 0;
+      matrixData.forEach(r => {
+        STAGES.forEach(s => {
+          if (r[s.key] === true) totalActualDone++;
+        });
+      });
+      const avgPct = totalAllItems > 0 ? (totalActualDone / totalAllItems) * 100 : 0;
 
-      // 2. Kalkulasi Persentase Planning Tercapai (Filter berdasarkan Bulan jika dipilih)
+      // 2. Scope Planning (berdasarkan Bulan Plan jika dipilih, atau keseluruhan)
       const planScope = selectedMonth
         ? matrixData.filter(r => r.due_date && String(r.due_date).startsWith(selectedMonth))
         : matrixData;
@@ -290,16 +294,29 @@
         });
       });
 
+      // 3. Target of Overall (Berapa persen planning dibandingkan keseluruhan dokumen 4.608)
+      const targetOfOverallPct = totalAllItems > 0
+        ? ((totalPlannedTasks / totalAllItems) * 100).toFixed(1)
+        : '0.0';
+
+      // 4. Plan Fulfillment (Persentase planning yang tercapai)
       const planFulfillmentPct = totalPlannedTasks > 0
         ? ((achievedPlannedTasks / totalPlannedTasks) * 100).toFixed(1)
         : '0.0';
+
       const monthLabel = selectedMonth ? `BULAN ${selectedMonth}` : 'PLAN FULFILLMENT';
 
       let html = `
         <div onclick="toggleKpiStageFilter('')" class="kpi-card bg-blue-600 text-white p-3 rounded-xl shadow-sm ${currentStageFilter === '' ? 'ring-2 ring-blue-300' : 'opacity-90'}">
           <div class="text-[10px] opacity-85 font-semibold uppercase">OVERALL ACTUAL</div>
           <div class="text-lg font-bold mt-1">${avgPct.toFixed(1)}%</div>
-          <div class="text-[10px] opacity-80 mt-0.5">${matrixData.length} Total Varian</div>
+          <div class="text-[10px] opacity-80 mt-0.5">${totalActualDone} / ${totalAllItems} Item</div>
+        </div>
+
+        <div onclick="document.getElementById('fStage').value='has_plan'; onFilterChange();" class="kpi-card bg-sky-600 text-white p-3 rounded-xl shadow-sm ${currentStageFilter === 'has_plan' ? 'ring-2 ring-sky-300' : ''}">
+          <div class="text-[10px] opacity-85 font-semibold uppercase truncate" title="Persentase Planning terhadap Keseluruhan Dokumen">TARGET OF OVERALL</div>
+          <div class="text-lg font-bold mt-1">${targetOfOverallPct}%</div>
+          <div class="text-[10px] opacity-85 mt-0.5">${totalPlannedTasks} / ${totalAllItems} Plan</div>
         </div>
 
         <div onclick="document.getElementById('fStage').value='plan_achieved'; onFilterChange();" class="kpi-card bg-indigo-600 text-white p-3 rounded-xl shadow-sm ${currentStageFilter === 'plan_achieved' ? 'ring-2 ring-indigo-300' : ''}">
@@ -311,7 +328,7 @@
 
       STAGES.forEach(s => {
         const count = matrixData.filter(r => r[s.key] === true).length;
-        const pct = ((count / total) * 100).toFixed(0);
+        const pct = ((count / totalVariants) * 100).toFixed(0);
         const isSelected = currentStageFilter === `done:${s.key}`;
         html += `
           <div onclick="toggleKpiStageFilter('${s.key}')" class="kpi-card bg-white p-3 rounded-xl border shadow-sm ${isSelected ? 'border-blue-600 ring-2 ring-blue-500/20 bg-blue-50/30' : 'border-slate-200'}">
